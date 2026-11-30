@@ -139,7 +139,7 @@ if __name__ == "__main__":
     n_params = sum(p.numel() for p in model.parameters())
     print(f"parameters: {n_params:,}")
 
-    idx = torch.randint(0, tok.vocab_size, (2, 8))   # fake batch: 2 chunks of 8 characters
+    idx = torch.randint(0, tok.vocab_size, (2, 8))   # fake batch - 2 chunks of 8 characters
     logits, loss = model(idx, idx)
     print("logits shape:", logits.shape)
     print("starting loss:", loss.item())
