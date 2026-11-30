@@ -1,7 +1,11 @@
 import random
 import unicodedata
+import argparse
 
-LIMIT = 1000 
+parser = argparse.ArgumentParser()
+parser.add_argument("--limit", type=int, default=None, help="only use this many films")
+args = parser.parse_args()
+LIMIT = args.limit
 
 # cleaning
 def cleaning(s):
