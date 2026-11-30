@@ -2,19 +2,17 @@
 # load training txt
 with open("data/train.txt", encoding="utf-8") as f:
     text = f.read()
-print(len(text))
+
 
 # find every special character
 chars = sorted(set(text))
 vocab_size = len(chars)
-print(vocab_size)
-print("".join(chars))
 
-# lookup tables, character <-> number
+
+# lookup tables + character <-> number
 string_to_int = {ch: i for i, ch in enumerate(chars)}
 int_to_string = {i: ch for i, ch in enumerate(chars)}
-print(string_to_int["a"])
-print(int_to_string[string_to_int["a"]])
+
 
 # encode and decode
 def encode(s):
@@ -24,11 +22,26 @@ def decode(ids):
     return "".join(int_to_string[i] for i in ids)
 
 encoded_hello = encode("hello")
-print(encoded_hello)
-print(decode(encoded_hello))
 
-# convert whole dataset to numbers
+
+# turn the text into numbers
 import torch
 data = torch.tensor(encode(text), dtype=torch.long)
-print(data.shape)
-print(data[:100])
+
+# average everything before you
+import torch
+from torch.nn import functional as F
+
+T = 4  # 4 positions
+tril = torch.tril(torch.ones(T, T))
+print(tril)
+
+scores = torch.zeros(T, T)
+scores = scores.masked_fill(tril == 0, float("-inf"))
+print(scores)
+
+weights = F.softmax(scores, dim=-1)
+print(weights)
+
+x = torch.tensor([[1.0], [2.0], [3.0], [4.0]])  # one value / position
+print(weights @ x)
