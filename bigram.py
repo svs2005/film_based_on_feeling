@@ -70,3 +70,36 @@ print("starting loss:", loss.item())
 
 context = torch.tensor([tok.encode("TITLE:")], dtype=torch.long, device=device)
 print(tok.decode(model.generate(context, max_new_tokens=100)[0].tolist()))
+
+# measure loss fairly (average over many batches + no learning)
+@torch.no_grad()
+def estimate_loss():
+    out = {}
+    model.eval()
+    for split in ["train", "val"]:
+        losses = torch.zeros(eval_iters)
+        for k in range(eval_iters):
+            X, Y = get_batch(split)
+            _, loss = model(X, Y)
+            losses[k] = loss.item()
+        out[split] = losses.mean().item()
+    model.train()
+    return out
+
+# training loop
+optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
+
+for step in range(max_iters):
+    if step % eval_interval == 0:
+        losses = estimate_loss()
+        print(f"step {step}: train loss {losses['train']:.3f}, val loss {losses['val']:.3f}")
+
+    xb, yb = get_batch("train")
+    logits, loss = model(xb, yb)
+    optimizer.zero_grad(set_to_none=True)
+    loss.backward()
+    optimizer.step()
+
+# write something after training
+context = torch.tensor([tok.encode("TITLE:")], dtype=torch.long, device=device)
+print(tok.decode(model.generate(context, max_new_tokens=300)[0].tolist()))
