@@ -35,3 +35,38 @@ xb, yb = get_batch("train")
 print(xb.shape, yb.shape)
 print("input: ", repr(tok.decode(xb[0].tolist())))
 print("target:", repr(tok.decode(yb[0].tolist())))
+
+
+# The model
+class BigramLanguageModel(nn.Module):
+    def __init__(self, vocab_size):
+        super().__init__()
+        # table with 1 row per character and row i holds score
+        # for every possible next character
+        self.token_embedding_table = nn.Embedding(vocab_size, vocab_size)
+
+    def forward(self, idx, targets=None):
+        logits = self.token_embedding_table(idx)  # shape (B, T, C)
+        loss = None
+        if targets is not None:
+            B, T, C = logits.shape
+            logits = logits.view(B * T, C)
+            targets = targets.view(B * T)
+            loss = F.cross_entropy(logits, targets)
+        return logits, loss
+
+    def generate(self, idx, max_new_tokens):
+        for _ in range(max_new_tokens):
+            logits, _ = self(idx)
+            logits = logits[:, -1, :]                    # only last character matters
+            probs = F.softmax(logits, dim=-1)            # scores to probabilities
+            idx_next = torch.multinomial(probs, num_samples=1)  # pick one at random
+            idx = torch.cat((idx, idx_next), dim=1)      # add it to the text so far
+        return idx
+
+model = BigramLanguageModel(tok.vocab_size).to(device)
+logits, loss = model(xb, yb)
+print("starting loss:", loss.item())
+
+context = torch.tensor([tok.encode("TITLE:")], dtype=torch.long, device=device)
+print(tok.decode(model.generate(context, max_new_tokens=100)[0].tolist()))
