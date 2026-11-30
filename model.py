@@ -68,9 +68,81 @@ class FeedForward(nn.Module):
     def forward(self, x):
         return self.net(x)
 
+
+class Block(nn.Module):
+
+    def __init__(self, cfg):
+        super().__init__()
+        self.sa = MultiHeadAttention(cfg)
+        self.ffwd = FeedForward(cfg)
+        self.ln1 = nn.LayerNorm(cfg.n_embd)
+        self.ln2 = nn.LayerNorm(cfg.n_embd)
+
+    def forward(self, x):
+        x = x + self.sa(self.ln1(x))
+        x = x + self.ffwd(self.ln2(x))
+        return x
+
+
+class GPT(nn.Module):
+    def __init__(self, cfg):
+        super().__init__()
+        self.cfg = cfg
+        self.token_embedding = nn.Embedding(cfg.vocab_size, cfg.n_embd)
+        self.position_embedding = nn.Embedding(cfg.block_size, cfg.n_embd)
+        self.blocks = nn.Sequential(*[Block(cfg) for _ in range(cfg.n_layer)])
+        self.ln_f = nn.LayerNorm(cfg.n_embd)
+        self.lm_head = nn.Linear(cfg.n_embd, cfg.vocab_size)
+        self.apply(self._init_weights)
+
+    def _init_weights(self, module):
+        if isinstance(module, (nn.Linear, nn.Embedding)):
+            nn.init.normal_(module.weight, mean=0.0, std=0.02)
+        if isinstance(module, nn.Linear) and module.bias is not None:
+            nn.init.zeros_(module.bias)
+
+    def forward(self, idx, targets=None):
+        B, T = idx.shape
+        tok_emb = self.token_embedding(idx)                                    # (B, T, n_embd)
+        pos_emb = self.position_embedding(torch.arange(T, device=idx.device))  # (T, n_embd)
+        x = tok_emb + pos_emb
+        x = self.blocks(x)
+        x = self.ln_f(x)
+        logits = self.lm_head(x)                                               # (B, T, vocab_size)
+
+        loss = None
+        if targets is not None:
+            B, T, C = logits.shape
+            loss = F.cross_entropy(logits.view(B * T, C), targets.view(B * T))
+        return logits, loss
+
+    @torch.no_grad()
+    def generate(self, idx, max_new_tokens, temperature=1.0):
+        for _ in range(max_new_tokens):
+            idx_cond = idx[:, -self.cfg.block_size:]
+            logits, _ = self(idx_cond)
+            logits = logits[:, -1, :] / temperature
+            probs = F.softmax(logits, dim=-1)
+            idx_next = torch.multinomial(probs, num_samples=1)
+            idx = torch.cat((idx, idx_next), dim=1)
+        return idx
+    
+
 if __name__ == "__main__":
-    cfg = GPTConfig(vocab_size=90)
-    x = torch.randn(2, 8, cfg.n_embd)
-    print("one head:   ", Head(cfg, head_size=32)(x).shape)
-    print("multi-head: ", MultiHeadAttention(cfg)(x).shape)
-    print("feedforward:", FeedForward(cfg)(x).shape)
+    from tokenizer import CharTokenizer
+
+    text = open("data/train.txt", encoding="utf-8").read()
+    tok = CharTokenizer(set(text))
+    cfg = GPTConfig(vocab_size=tok.vocab_size)
+    model = GPT(cfg)
+
+    n_params = sum(p.numel() for p in model.parameters())
+    print(f"parameters: {n_params:,}")
+
+    idx = torch.randint(0, tok.vocab_size, (2, 8))   # fake batch: 2 chunks of 8 characters
+    logits, loss = model(idx, idx)
+    print("logits shape:", logits.shape)
+    print("starting loss:", loss.item())
+
+    context = torch.tensor([tok.encode("TITLE:")], dtype=torch.long)
+    print(tok.decode(model.generate(context, max_new_tokens=100)[0].tolist()))
