@@ -12,14 +12,14 @@ args = parser.parse_args()
 
 device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 
-# Load the trained model
+# load the trained model
 ckpt = torch.load(args.ckpt, map_location=device)
 tok = CharTokenizer(ckpt["chars"])
 model = GPT(GPTConfig(**ckpt["config"])).to(device)
 model.load_state_dict(ckpt["model"])
 model.eval()
 
-# Chat loop
+# chat loop
 while True:
     title = input("\nMovie title (press Enter to quit): ").strip()
     if not title:
