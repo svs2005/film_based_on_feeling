@@ -45,3 +45,17 @@ print(weights)
 
 x = torch.tensor([[1.0], [2.0], [3.0], [4.0]])  # one value / position
 print(weights @ x)
+
+# %% BPE: one merge by hand
+from bpe_tokenizer import get_pair_counts, merge
+
+ids = list("aaabdaaabac".encode("utf-8"))
+print(ids)                       # bytes: a=97, b=98, c=99, d=100
+
+counts = get_pair_counts(ids)
+print(counts)
+top = max(counts, key=counts.get)
+print("most common pair:", top)
+
+print(merge(ids, top, 256))      # 256 = our first new token
+# %%
