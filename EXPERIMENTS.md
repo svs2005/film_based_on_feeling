@@ -34,3 +34,73 @@ I have learned that temp controls how risky the model is when it picks the next 
 
 ### Next
 I need to now train a larger model on all 42,000 movies using Colab's free GPU and run this same test again to see if the spelling improves!
+
+## Experiment 2: Does more data and a bigger model help?
+
+**What changed**
+| | Experiment 1 (laptop) | Experiment 2 (Colab) |
+|---|---|---|
+| Movies | 900 | ~38,000 |
+| Model size | 1.84M parameters | ~10.8M parameters |
+| Memory (context) | 128 characters | 256 characters |
+| Training | 2,500 steps on MacBook | 5,000 steps on a T4 GPU |
+
+**Same prompt as before: "The Detective's Daughter" (temperature 0.8)**
+PLOT: This moves through a remote girl and are into the minor of Limit The U.S. Franz and a church of daughter , body earlier, who promises him to conspend about a detective girl, and the man. He brings the church to his friend, and finds himself alone. The red family helps them find him. He decides to see an accident for his friendship with his story. Nick and Luther hear the relationship from the house and attempt to seduce a bar toy from him. Despite the fire professor, he and Luther are sent to b
+
+
+### What I noticed
+- The words I spelt way more correctly than the previous test
+- The sentences are more organized and cohesice, however not completely correct.
+- The plot matches the title slowly more
+
+### Real titles get fake plots
+I typed "WALL-E" and got a plot that had nothing to do with the real movie.
+The model learned how plots *sound*, not what happens in each film. It's too
+small to memorize 38,000 movies, and it may never have seen WALL-E at all!
+
+### Takeaway
+<More data + a bigger model helped>
+
+## Experiment 3: A smarter tokenizer (BPE)
+
+The first model I had read each letter after another, so it spent most of its effort figuring out how to spell
+I learned that BPE groups common letter combos into single tokens
+
+**My setup**
+- Built a BPE tokenizer from scratch
+- Learned 2,000 tokens from 5mil characters of movie plots
+
+**Results**
+- Characters per token: <3.08> (my old tokenizer was exactly 1.0)
+- So the same text now takes about <3>× fewer tokens
+
+**How it splits a sentence**
+> ['TITLE', ':', ' The', ' D', 'et', 'ect', 'ive', "'", 's', ' D', 'aughter', '\n',
+> 'PLOT', ':', ' The', ' police', ' se', 'ar', 'c', 'hed', ' the', ' ri', 'ver', '.']
+
+That's 24 tokens for 68 characters, instead of 68 with my old tokenizer.
+
+**Some tokens it learned**
+' relationship', ' eventually', ' girlfriend', ' Meanwhile', ' discovers',
+' realizes', ' hospital', ' marriage', ' night', ' dream', ' investig'
+
+### What I noticed
+- **The first merge was ' t'** (a space followed by "t"). That makes sense bc a lot of
+  of English words start with t, like "the" and "they"
+- **Common words became one token:** " The," " the" and " police" are all each a
+  single token now
+- **Rarer words got split into pieces:** "Detective" became ' D' + 'et' + 'ect' + 'ive',
+  and "searched" became ' se' + 'ar' + 'c' + 'hed'. Capitalized "Detective" is more RARE
+  than lowercase, so it didn't earn its own token!
+- **The longest tokens show what movie plots are about:** relationships, girlfriends,
+  marriage, hospitals, and characters who "discover" and "realize" things. "Meanwhile"
+  is a classic summary word
+- **' investig' is a clever partial token.** It's shared by "investigate,"
+  "investigation" and "investigator," so one token covers all three
+
+### Takeaway
+The model can now read whole words and word pieces instead of single letters and it can fit about thrice as more of a plot into its memory at once
+
+### Next
+2,000 tokens is a small vocabulary + a bigger one like 8k would probably give words like " detective" their own token
