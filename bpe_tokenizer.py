@@ -75,15 +75,22 @@ class BPETokenizer:
     def decode(self, ids):
         return b"".join(self.vocab[i] for i in ids).decode("utf-8", errors="replace")
 
+    def to_list(self):
+        return [[a, b, new_id] for (a, b), new_id in self.merges.items()]
+
+    @classmethod
+    def from_list(cls, merges):
+        tok = cls()
+        for a, b, new_id in merges:
+            tok.merges[(a, b)] = new_id
+            tok.vocab[new_id] = tok.vocab[a] + tok.vocab[b]
+        return tok
+
     def save(self, path):
         with open(path, "w") as f:
-            json.dump([[a, b, new_id] for (a, b), new_id in self.merges.items()], f)
+            json.dump(self.to_list(), f)
 
     @classmethod
     def load(cls, path):
-        tok = cls()
         with open(path) as f:
-            for a, b, new_id in json.load(f):
-                tok.merges[(a, b)] = new_id
-                tok.vocab[new_id] = tok.vocab[a] + tok.vocab[b]
-        return tok
+            return cls.from_list(json.load(f))

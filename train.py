@@ -1,15 +1,18 @@
 import argparse
+import math  # 
 import os
 import time
 from dataclasses import asdict
 
 import torch
 
+from bpe_tokenizer import BPETokenizer  
 from model import GPT, GPTConfig
 from tokenizer import CharTokenizer
 
-# settings you can change from the command line
 parser = argparse.ArgumentParser()
+parser.add_argument("--tokenizer", choices=["char", "bpe"], default="char")  
+parser.add_argument("--bpe_file", default="tokenizers/bpe_2000.json")      
 parser.add_argument("--block_size", type=int, default=128)
 parser.add_argument("--batch_size", type=int, default=32)
 parser.add_argument("--n_embd", type=int, default=192)
@@ -27,16 +30,25 @@ args = parser.parse_args()
 device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
 torch.manual_seed(1337)
 
-# data
 train_text = open("data/train.txt", encoding="utf-8").read()
 val_text = open("data/val.txt", encoding="utf-8").read()
 
+# pick the tokenizer
 if args.resume:
     ckpt = torch.load(args.out, map_location=device)
-    tok = CharTokenizer(ckpt["chars"])
+    kind = ckpt.get("tokenizer", "char")
+    tok_data = ckpt.get("tokenizer_data", ckpt.get("chars"))
     cfg = GPTConfig(**ckpt["config"])
 else:
-    tok = CharTokenizer(set(train_text))
+    kind = args.tokenizer
+    if kind == "char":
+        tok_data = sorted(set(train_text))
+    else:
+        tok_data = BPETokenizer.load(args.bpe_file).to_list()
+
+tok = CharTokenizer(tok_data) if kind == "char" else BPETokenizer.from_list(tok_data)
+
+if not args.resume:
     cfg = GPTConfig(
         vocab_size=tok.vocab_size,
         block_size=args.block_size,
@@ -46,8 +58,13 @@ else:
         dropout=args.dropout,
     )
 
+print("encoding the text...")
 train_data = torch.tensor(tok.encode(train_text), dtype=torch.long)
 val_data = torch.tensor(tok.encode(val_text), dtype=torch.long)
+
+# how many characters does one token cover for fair comparing
+chars_per_token = len(val_text) / len(val_data)
+print(f"tokenizer: {kind} | vocab: {tok.vocab_size} | characters per token: {chars_per_token:.2f}")
 
 
 def get_batch(split):
@@ -73,21 +90,26 @@ def estimate_loss(model):
     return out
 
 
-# model
+def bits_per_char(loss):  
+    return loss / math.log(2) / chars_per_token
+
+
 model = GPT(cfg).to(device)
 if args.resume:
     model.load_state_dict(ckpt["model"])
 n_params = sum(p.numel() for p in model.parameters())
-print(f"{n_params / 1e6:.2f}M parameters | device: {device} | vocab: {tok.vocab_size}")
+print(f"{n_params / 1e6:.2f}M parameters | device: {device}")
 
-# training loop
 optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
 start = time.time()
 
 for step in range(args.max_iters + 1):
     if step % args.eval_interval == 0:
         losses = estimate_loss(model)
-        print(f"step {step}: train {losses['train']:.3f} | val {losses['val']:.3f} | {time.time() - start:.0f}s")
+        print(
+            f"step {step}: train {losses['train']:.3f} | val {losses['val']:.3f} "
+            f"| val bits/char {bits_per_char(losses['val']):.3f} | {time.time() - start:.0f}s"  
+        )
     if step == args.max_iters:
         break
 
@@ -97,7 +119,9 @@ for step in range(args.max_iters + 1):
     loss.backward()
     optimizer.step()
 
-# save
-os.makedirs(os.path.dirname(args.out), exist_ok=True)
-torch.save({"model": model.state_dict(), "config": asdict(cfg), "chars": tok.chars}, args.out)
+os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
+torch.save(
+    {"model": model.state_dict(), "config": asdict(cfg), "tokenizer": kind, "tokenizer_data": tok_data},  
+    args.out,
+)
 print(f"saved to {args.out}")
