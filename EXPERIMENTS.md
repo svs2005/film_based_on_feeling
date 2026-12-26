@@ -104,3 +104,23 @@ The model can now read whole words and word pieces instead of single letters and
 
 ### Next
 2,000 tokens is a small vocabulary + a bigger one like 8k would probably give words like " detective" their own token
+
+## Experiment 4: Making training data with Gemini
+
+my recommender needs 100s and thousands of examples of "what someone types" then "the right film"
+no dataset like that exists so I used my dear friend Gemini to write them!
+
+**Setup**
+- for each film, Gemini wrote 4 requests a person might type 
+- rule: never mention the title, characters, actors, or giveaway plot details
+- model: gemini-3.5-flash, 5 films per request
+
+**Test run (20 films)**
+- 80 requests written, 0 dropped for giving away the title
+- i checked 20 by hand: **16 strong, 4 a little weak**
+
+**Good example:** "<story about two rural brothers who get scouted and become rival professional soccer stars in the big city>" → <Rudo y Cursi>
+**Weak example:** "<feeling stuck in my early twenties and trying to figure out how to transition into actual adulthood>" → <Baby Boy>
+
+**What I learned**
+- newest model (3.8) was too busy on the free tier so I switched to 3.5 and a smaller amount of batches
